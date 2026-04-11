@@ -7,7 +7,11 @@
   python download_hf_models.py --preset gemma-base
   python download_hf_models.py --preset all
 
-Gemma 等受限模型需先在网页同意条款，并设置 HF_TOKEN 或使用 --token。
+Gemma 等为「gated」模型，必须同时满足：
+  1) 浏览器打开模型页点击同意使用条款（例如 google/gemma-2-9b-it）
+  2) 使用可访问 gated 仓库的令牌：若用「细粒度 Fine-grained」Token，需在
+     https://huggingface.co/settings/tokens 中勾选「访问公共 gated 仓库」；
+     或改用「Classic」Read 令牌，再 export HF_TOKEN=hf_...
 
 国内/AutoDL 等若直连 huggingface.co 失败（Network is unreachable），请先设置镜像再运行：
   export HF_ENDPOINT=https://hf-mirror.com
@@ -53,6 +57,10 @@ def _preflight_repo(repo_id: str, token: str | None, revision: str | None) -> No
         api.repo_info(repo_id, repo_type="model", revision=revision, token=token)
     except HfHubHTTPError as e:
         print(f"[错误] 无法访问仓库 {repo_id}: {e}", file=sys.stderr)
+        resp = getattr(e, "response", None)
+        code = getattr(resp, "status_code", None) if resp is not None else None
+        if code == 403 or _is_forbidden_gated(str(e)):
+            _print_gated_repo_help(repo_id)
         raise SystemExit(1) from e
     except OSError as e:
         _print_network_help(e)
@@ -60,6 +68,33 @@ def _preflight_repo(repo_id: str, token: str | None, revision: str | None) -> No
     except Exception as e:
         _print_network_help(e)
         raise SystemExit(1) from e
+
+
+def _print_gated_repo_help(repo_id: str) -> None:
+    print(file=sys.stderr)
+    print("检测到 403 / gated 仓库权限问题（常见于 Gemma）。请按顺序检查：", file=sys.stderr)
+    print("  1) 浏览器登录 Hugging Face，打开模型页并同意条款，例如：", file=sys.stderr)
+    print(f"     https://huggingface.co/{repo_id}", file=sys.stderr)
+    print("  2) 令牌类型：", file=sys.stderr)
+    print("     - 若使用「Fine-grained」细粒度 Token：", file=sys.stderr)
+    print("       打开 https://huggingface.co/settings/tokens 编辑该 Token，", file=sys.stderr)
+    print("       在权限中开启「Access to public gated repositories / 访问公共 gated 仓库」。", file=sys.stderr)
+    print("     - 或新建「Classic」类型 Token（Read 即可），写入：", file=sys.stderr)
+    print("         export HF_TOKEN=hf_你的classic令牌", file=sys.stderr)
+    print("  3) 在服务器上执行 echo $HF_TOKEN 确认已导出的是**更新后**的令牌。", file=sys.stderr)
+    print("  4) 使用镜像时，令牌仍由 Hugging Face 签发；镜像只转发请求，权限以 HF 账号为准。", file=sys.stderr)
+    print(file=sys.stderr)
+
+
+def _is_forbidden_gated(msg: str) -> bool:
+    m = msg.lower()
+    return (
+        "403" in msg
+        or "forbidden" in m
+        or "gated" in m
+        or "fine-grained" in m
+        or "public gated" in m
+    )
 
 
 def _print_mirror_hint() -> None:
@@ -83,6 +118,7 @@ def _print_network_help(err: BaseException) -> None:
 def _download(repo_id: str, dest: str, token: str | None, revision: str | None) -> str:
     try:
         from huggingface_hub import snapshot_download
+        from huggingface_hub.utils import HfHubHTTPError
     except ImportError as e:
         print("请先安装: pip install -U huggingface_hub", file=sys.stderr)
         raise SystemExit(1) from e
@@ -95,8 +131,22 @@ def _download(repo_id: str, dest: str, token: str | None, revision: str | None) 
             token=token,
             revision=revision,
         )
+    except HfHubHTTPError as e:
+        print(f"[错误] 下载失败 {repo_id}: {e}", file=sys.stderr)
+        resp = getattr(e, "response", None)
+        code = getattr(resp, "status_code", None) if resp is not None else None
+        if code == 403 or _is_forbidden_gated(str(e)):
+            _print_gated_repo_help(repo_id)
+        raise SystemExit(1) from e
     except OSError as e:
         _print_network_help(e)
+        raise SystemExit(1) from e
+    except Exception as e:
+        print(f"[错误] 下载失败 {repo_id}: {e}", file=sys.stderr)
+        if _is_forbidden_gated(str(e)):
+            _print_gated_repo_help(repo_id)
+        else:
+            _print_mirror_hint()
         raise SystemExit(1) from e
     return path
 
@@ -142,6 +192,13 @@ def main() -> None:
         os.environ["HF_ENDPOINT"] = args.endpoint.rstrip("/")
 
     token = args.token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    try:
+        from huggingface_hub import get_token
+
+        if not token:
+            token = get_token()
+    except Exception:
+        pass
 
     jobs: list[tuple[str, str]] = []
     if args.preset == "all":
@@ -169,11 +226,14 @@ def main() -> None:
                 file=sys.stderr,
             )
             print(
-                "这通常表示未能从 Hub 拉取文件（网络不可达，或目录里只有 git 跟踪的配置文件）。",
+                "这通常表示未能从 Hub 拉取文件（网络不可达、403 gated 令牌无权限，或目录里只有 git 里的配置文件）。",
                 file=sys.stderr,
             )
             print(file=sys.stderr)
-            _print_mirror_hint()
+            if "gemma" in repo_id.lower():
+                _print_gated_repo_help(repo_id)
+            else:
+                _print_mirror_hint()
             raise SystemExit(1)
 
         print(f"完成: {out}")
