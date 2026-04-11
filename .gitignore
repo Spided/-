@@ -1,0 +1,24 @@
+# 大模型权重与压缩包（GitHub 单文件约 100MB 限制；请用 Hugging Face / 网盘分发权重）
+*.safetensors
+*.zip
+*.pt
+*.pth
+*.ckpt
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
