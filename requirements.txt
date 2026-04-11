@@ -16,6 +16,7 @@ peft>=0.11.0
 accelerate>=0.30.0
 datasets>=2.18.0
 safetensors>=0.4.0
+huggingface_hub>=0.23.0
 
 # --- 数据与指标 ---
 pandas>=2.0.0
