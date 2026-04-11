@@ -1,0 +1,33 @@
+# =============================================================================
+# lora.ipynb — 运行环境与硬件要求（摘要）
+# =============================================================================
+# Python: 建议 3.10–3.12（与所选 PyTorch 官方 wheel 一致）
+# GPU:    建议单卡显存 ≥48GB（Gemma 2 9B + bf16 + device_map + batch 训练）
+#         若仅 32GB，需改为 QLoRA / 减小 batch / gradient checkpointing 等
+# PyTorch: 与 CUDA 版本匹配安装，见 https://pytorch.org/get-started/locally/
+#          云端选 PyTorch 2.5.x–2.7.x 镜像时，勿再用 pip 覆盖安装不匹配的 torch
+# 数据:   需 ./data/train.csv 等；基座与 LoRA 权重路径见 notebook 内 model_name
+# =============================================================================
+
+# --- 核心训练栈（与 notebook import 对应）---
+torch>=2.1.0
+transformers>=4.44.0
+peft>=0.11.0
+accelerate>=0.30.0
+datasets>=2.18.0
+safetensors>=0.4.0
+
+# --- 数据与指标 ---
+pandas>=2.0.0
+numpy>=1.24.0
+scikit-learn>=1.3.0
+
+# --- 可视化与展示 ---
+matplotlib>=3.7.0
+
+# --- Gemma / SentencePiece 分词 ---
+sentencepiece>=0.1.99
+protobuf>=3.20.0
+
+# 可选：4bit/QLoRA 时再安装（当前 notebook 未使用 bitsandbytes）
+# bitsandbytes>=0.43.0
